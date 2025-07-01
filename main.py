@@ -44,8 +44,13 @@ class Item:
         self.description = description
 
 
+class BattleManager:
+    def __init__(self) -> None:
+        pass
+
+
 def roll_dice(sides: int = 6):
-    return random.randint(1, sides)
+    return next(roll_ndice(1, sides))
 
 
 def roll_ndice(n: int = 1, sides: int = 6):
