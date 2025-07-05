@@ -175,6 +175,48 @@ class Player:
             return choice
 
 
+# pylint: disable=import-outside-toplevel, import-error
+def press_any_key(prompt: str) -> str:
+    """
+    Waits for the user to press any key and returns the pressed key as a string.
+    On Windows, uses `msvcrt.getch()` to capture a single key press.
+    On Unix-like systems, uses `termios` and `tty` to read a single character in raw mode.
+
+    Args:
+        prompt (str): The prompt message to display before waiting for a key press.
+
+    Returns:
+        str: The character corresponding to the key pressed by the user. On Windows, if the key is
+            not ASCII, returns its hexadecimal representation.
+
+    Raises:
+        None
+    """
+
+    # pylint: disable=no-else-return
+    if sys.platform.startswith("win"):
+        import msvcrt
+
+        print(prompt, end="", flush=True)
+        key = msvcrt.getch()  # type: ignore
+        print()
+        return key.decode("utf-8") if key.isascii() else key.hex()
+    else:
+        import termios
+        import tty
+
+        print(prompt, end="", flush=True)
+        fd = sys.stdin.fileno()
+        old_settings = termios.tcgetattr(fd)  # type: ignore
+        try:
+            tty.setraw(fd)  # type: ignore
+            key = sys.stdin.read(1)
+        finally:
+            termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)  # type: ignore
+        print()
+        return key
+
+
 class Game:
     def __init__(self):
         self.rounds = 3
@@ -281,6 +323,8 @@ class Game:
 
     def _final_result(self):
         print("\n==== 最終結果 ====")
+        press_any_key("いずれかのキーを押して続ける...")
+        print("\x1b[F\x1b[K")
         s_result = " vs ".join(f"{p.name}: {p.score}" for p in self.players)
         print(s_result)
         winner_pt = max(p.score for p in self.players)
@@ -300,6 +344,8 @@ class Game:
         print("==== ダイスバトルゲーム ====")
         self._set_picked_items()
         for rnd in range(self.rounds):
+            press_any_key("いずれかのキーを押して続ける...")
+            print("\x1b[F\x1b[K")
             self._play_round(rnd + 1)
         self._final_result()
 
