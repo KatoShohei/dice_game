@@ -10,9 +10,13 @@ class Item(ABC):
     def __init__(self, name: str, description: str) -> None:
         self.name = name
         self.description = description
+        self.priority = 2 ^ 7  # ソート用優先度。デフォルトは最低
 
     def dice_sides_list(self) -> list[int]:
         return [6]
+
+    def get_bonus_point(self) -> int:
+        return 0
 
     @abstractmethod
     def apply(self, roll: list[int], base_point: int) -> tuple[int, str]:
@@ -27,25 +31,39 @@ class Item(ABC):
         """
 
 
-class DiceModifierItem(Item):
-    """ダイスの個数・面数を変更する"""
+class DiceSidesModifierItem(Item):
+    """ダイスの面数を変更する"""
 
-    def __init__(
-        self,
-        name: str,
-        description: str,
-        sides_list: list[int],
-    ):
+    def __init__(self, name: str, description: str, sides: int):
         super().__init__(name, description)
-        self._sides_list = sides_list
+        self._sides = sides
+        self.priority = 1  # ソート用優先度
 
     def dice_sides_list(self) -> list[int]:
-        return self._sides_list
+        return [self._sides]
 
     def apply(self, roll: list[int], base_point: int) -> tuple[int, str]:
         return (
             base_point,
             f"ダイスリスト: {", ".join(str(n) for n in self.dice_sides_list())}",
+        )
+
+
+class DiceAdditionItem(Item):
+    """ダイスを追加する"""
+
+    def __init__(self, name: str, description: str, sides_list: list[int]):
+        super().__init__(name, description)
+        self._sides_list = sides_list
+        self.priority = 2
+
+    def dice_sides_list(self) -> list[int]:
+        return super().dice_sides_list() + self._sides_list
+
+    def apply(self, roll: list[int], base_point: int) -> tuple[int, str]:
+        return (
+            base_point,
+            f"ダイスリスト {", ".join(str(n) for n in self.dice_sides_list())}",
         )
 
 
@@ -57,6 +75,7 @@ class ArithmeticItem(Item):
     ):
         super().__init__(name, description)
         self.func = func  # base_point に作用する関数
+        self.priority = 10
 
     def apply(self, roll: list[int], base_point: int):
         new_point = self.func(base_point)
@@ -66,10 +85,44 @@ class ArithmeticItem(Item):
 class ScoreModifierItem(Item):
     def __init__(self, name: str, description: str, bonus_point: int):
         super().__init__(name, description)
-        self.bonus_point = bonus_point
+        self._bonus_point = bonus_point
+        self.priority = 100
+
+    def get_bonus_point(self) -> int:
+        return self._bonus_point
 
     def apply(self, roll, base_point):
         return base_point, self.description
+
+
+class ComposedItem(Item):
+    def __init__(self, name: str, description: str, sub_items: list[Item]):
+        super().__init__(name, description)
+        self.sub_items = sorted(sub_items, key=lambda it: it.priority)
+
+    def dice_sides_list(self) -> list[int]:
+        sides_list = super().dice_sides_list()
+        for it in self.sub_items:
+            if isinstance(it, DiceSidesModifierItem):
+                sides_list[0] = it.dice_sides_list()[0]
+            sides_list += it.dice_sides_list()[1:]
+
+        return sides_list
+
+    def get_bonus_point(self) -> int:
+        return max((it.get_bonus_point() for it in self.sub_items), default=0)
+
+    def apply(self, roll: list[int], base_point: int) -> tuple[int, str]:
+        point = base_point
+        descs = []
+        current_roll = roll.copy()
+
+        # sub_itemを順に適用
+        for it in self.sub_items:
+            point, desc = it.apply(current_roll, point)
+            descs.append(f"{it.name}: {desc}")
+
+        return point, " / ".join(descs)
 
 
 class Player:
@@ -130,11 +183,16 @@ class Game:
 
     def generate_items(self) -> list[Item]:
         return [
-            DiceModifierItem("1D6+1D8", "8面ダイスを追加", sides_list=[6, 8]),
+            DiceAdditionItem("1D6+1D8", "8面ダイスを追加", sides_list=[8]),
             ArithmeticItem("2倍", "ポイントを2倍する", lambda n: n * 2),
             ArithmeticItem("+4", "出目に4点加算する", lambda n: n + 4),
-            ScoreModifierItem(
-                "逆転チャンス", "勝ち点が+1される", bonus_point=1
+            ComposedItem(
+                "1D8+勝利時ボーナス",
+                "ダイスを8面ダイスへ変更し、勝利時獲得ポイントを+1する",
+                [
+                    DiceSidesModifierItem("1D8", "ダイスを8面ダイスへ変更", 8),
+                    ScoreModifierItem("勝ち点+1", "勝ち点を2点に変更", 1),
+                ],
             ),
         ]
 
@@ -210,15 +268,16 @@ class Game:
         # 勝ち点ブーストアイテム適用
         for p in self.players:
             item = choices[p]
-            if isinstance(item, ScoreModifierItem) and p in winner:
-                p.score += 1 + item.bonus_point
-                print(
-                    f"{p.name}の勝利! アイテム{item.name}の効果で勝ち点+{item.bonus_point+1}!"
-                )
-            # 恒常勝ち点付与
-            elif p in winner:
-                p.score += 1
-                print(f"{p.name}の勝利! 勝ち点+1")
+            bonus = item.get_bonus_point() if item else 0
+            if p in winner:
+                p.score += 1 + bonus
+                if bonus > 0:
+                    print(
+                        f"{p.name}の勝利! アイテム{item.name}の効果で勝ち点+{p.score}!"  # type: ignore
+                    )
+                else:
+                    # 恒常勝ち点付与
+                    print(f"{p.name}の勝利! 勝ち点+1")
 
     def _final_result(self):
         print("\n==== 最終結果 ====")
