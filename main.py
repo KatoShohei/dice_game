@@ -70,9 +70,7 @@ class DiceAdditionItem(Item):
 class ArithmeticItem(Item):
     """算術処理でポイントを増減する"""
 
-    def __init__(
-        self, name: str, description: str, func: Callable[[int], int]
-    ):
+    def __init__(self, name: str, description: str, func: Callable[[int], int]):
         super().__init__(name, description)
         self.func = func  # base_point に作用する関数
         self.priority = 10
@@ -125,6 +123,32 @@ class ComposedItem(Item):
         return point, " / ".join(descs)
 
 
+class ANSI:
+    """ANSIエスケープシーケンスの定義"""
+
+    CPL = "\x1b[F"
+    EL = "\x1b[K"
+    RESET = "\x1b[0m"
+    BOLD = "\x1b[1m"
+    UNDERLINE = "\x1b[4m"
+    BLACK = "\x1b[30m"
+    RED = "\x1b[31m"
+    GREEN = "\x1b[32m"
+    YELLOW = "\x1b[33m"
+    BLUE = "\x1b[34m"
+    MAGENTA = "\x1b[35m"
+    CYAN = "\x1b[36m"
+    WHITE = "\x1b[37m"
+    BG_BLACK = "\x1b[40m"
+    BG_RED = "\x1b[41m"
+    BG_GREEN = "\x1b[42m"
+    BG_YELLOW = "\x1b[43m"
+    BG_BLUE = "\x1b[44m"
+    BG_MAGENTA = "\x1b[45m"
+    BG_CYAN = "\x1b[46m"
+    BG_WHITE = "\x1b[47m"
+
+
 class Player:
     def __init__(self, name: str, is_cpu: bool = False):
         self.name = name
@@ -167,11 +191,11 @@ class Player:
                     raise ValueError
                 except (IndexError, ValueError):
                     print(
-                        "無効な入力です。数値を入力してください。\x1b[F",  # 1行戻る
+                        f"無効な入力です。数値を入力してください。{ANSI.CPL}",  # 1行戻る
                         end="",
                     )
                 finally:
-                    print("\x1b[K", end="")  # 1行分表示をクリア
+                    print(f"{ANSI.EL}", end="")  # 1行分表示をクリア
             return choice
 
 
@@ -255,11 +279,11 @@ class Game:
                 raise ValueError
             except (IndexError, ValueError):
                 print(
-                    "無効な入力です。アイテム番号を数値で入力してください。\x1b[F",  # 1行戻る
+                    f"無効な入力です。アイテム番号を数値で入力してください。{ANSI.CPL}",  # 1行戻る
                     end="",
                 )
             finally:
-                print("\x1b[K", end="")  # 1行分表示をクリア
+                print(f"{ANSI.EL}", end="")  # 1行分表示をクリア
         return picked
 
     def _set_picked_items(self):
@@ -295,9 +319,7 @@ class Game:
             results[p] = (pt, desc)
 
         for p in self.players:
-            roll_sides = ", ".join(
-                f"{r}/{s}" for r, s in zip(rolls[p], sides_list[p])
-            )
+            roll_sides = ", ".join(f"{r}/{s}" for r, s in zip(rolls[p], sides_list[p]))
             pt, desc = results[p]
             print(f"{p.name}: {pt}pt | 出目/面数: ({roll_sides}), {desc}")
 
@@ -314,9 +336,7 @@ class Game:
             if p in winner:
                 p.score += 1 + bonus
                 if bonus > 0:
-                    print(
-                        f"{p.name}の勝利! アイテム{item.name}の効果で勝ち点+{p.score}!"  # type: ignore
-                    )
+                    print(f"{p.name}の勝利! アイテム{item.name}の効果で勝ち点+{1 + bonus}!")  # type: ignore
                 else:
                     # 恒常勝ち点付与
                     print(f"{p.name}の勝利! 勝ち点+1")
@@ -324,8 +344,8 @@ class Game:
     def _final_result(self):
         print("\n==== 最終結果発表! ====")
         press_any_key("いずれかのキーを押して続ける...")
-        print("\x1b[F\x1b[K")
-        s_result = " vs ".join(f"{p.name}: {p.score}" for p in self.players)
+        print(f"{ANSI.CPL}{ANSI.EL}")
+        s_result = "vs ".join(f"{p.name}:{ANSI.BG_WHITE + ANSI.BLACK} {p.score} {ANSI.RESET}" for p in self.players)
         print(s_result)
         winner_pt = max(p.score for p in self.players)
         winners = [p for p in self.players if p.score == winner_pt]
@@ -336,18 +356,16 @@ class Game:
         elif len(winners):
             print(f"{winners[0].name}の勝利! おめでとう！")
         else:
-            print(
-                f"{', '.join(p.name for p in winners)}の同率1位です。大接戦ですね!"
-            )
+            print(f"{', '.join(p.name for p in winners)}の同率1位です。大接戦ですね!")
 
     def run(self):
         print("==== ダイスバトルゲーム ====")
         print("CPUとダイスを振り合い、出目が大きい方が勝ちです。")
-        print(f"{self.rounds}回勝負し、最終的な勝ち点が多い方が勝者とします。")
+        print(f"{self.rounds}回勝負し、最終的な勝ち点が多い方を勝者とします。")
         self._set_picked_items()
         for rnd in range(self.rounds):
             press_any_key("いずれかのキーを押して続ける...")
-            print("\x1b[F\x1b[K")
+            print(f"{ANSI.CPL}{ANSI.EL}")
             self._play_round(rnd + 1)
         self._final_result()
 
